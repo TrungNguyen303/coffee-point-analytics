@@ -20,16 +20,16 @@ st.set_page_config(page_title="Coffee Point Analytics", page_icon="☕", layout=
 
 SAMPLE_DATA = Path(__file__).parent / "data" / "Coffee_Point_Data.xlsx"
 
-COFFEE = "#6F4E37"
-PALETTE = ["#6F4E37", "#C08552", "#E6B17E", "#8C9A5B", "#5B7C99", "#B5485E", "#A39382"]
-ABC_COLORS = {"A": "#6F4E37", "B": "#C08552", "C": "#E6CBA8"}
+ACCENT = "#FB923C"
+PALETTE = ["#FB923C", "#FDBA74", "#FCD34D", "#F9A8A8", "#94C9A9", "#93B5E1", "#D6CFC7"]
+ABC_COLORS = {"A": "#F97316", "B": "#FDBA74", "C": "#FEE2C5"}
 SEGMENT_COLORS = {
-    "VIPs": "#6F4E37",
-    "Loyal Customers": "#C08552",
-    "Potential Loyalists": "#8C9A5B",
-    "Need Attention": "#E6B17E",
-    "At Risk": "#B5485E",
-    "Lost Customers": "#A39382",
+    "VIPs": "#F97316",
+    "Loyal Customers": "#FB923C",
+    "Potential Loyalists": "#FCD34D",
+    "Need Attention": "#FDBA74",
+    "At Risk": "#F87171",
+    "Lost Customers": "#D6CFC7",
 }
 SEGMENT_ORDER = list(SEGMENT_COLORS)
 
@@ -230,7 +230,7 @@ if page == "Overview":
         weekly = orders.set_index("Order_Date").resample("W-MON", label="left", closed="left")["Sales_Amount"].sum().reset_index()
         fig = px.area(weekly, x="Order_Date", y="Sales_Amount", title="Weekly revenue",
                       labels={"Order_Date": "", "Sales_Amount": "Revenue ($)"})
-        fig.update_traces(line_color=COFFEE, fillcolor="rgba(111,78,55,0.18)")
+        fig.update_traces(line_color=ACCENT, fillcolor="rgba(251,146,60,0.22)")
         st.plotly_chart(style(fig, legend=False), width="stretch")
     with right:
         by_cat = orders.groupby("Category")["Sales_Amount"].sum().reset_index()
@@ -244,14 +244,14 @@ if page == "Overview":
         top = orders.groupby("Product_Name")["Sales_Amount"].sum().nlargest(5).sort_values().reset_index()
         fig = px.bar(top, x="Sales_Amount", y="Product_Name", orientation="h", title="Top 5 products",
                      labels={"Sales_Amount": "Revenue ($)", "Product_Name": ""}, text_auto="$,.0f")
-        fig.update_traces(marker_color=COFFEE)
+        fig.update_traces(marker_color=ACCENT)
         st.plotly_chart(style(fig, height=320, legend=False), width="stretch")
     with right:
         weekday = orders.assign(Day=orders["Order_Date"].dt.day_name()).groupby("Day")["Sales_Amount"].mean()
         weekday = weekday.reindex(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]).reset_index()
         fig = px.bar(weekday, x="Day", y="Sales_Amount", title="Average order value by weekday",
                      labels={"Sales_Amount": "Avg order ($)", "Day": ""})
-        fig.update_traces(marker_color="#C08552")
+        fig.update_traces(marker_color="#FDBA74")
         st.plotly_chart(style(fig, height=320, legend=False), width="stretch")
 
     with st.expander("Preview the raw data"):
@@ -275,10 +275,10 @@ elif page == "ABC Analysis":
     fig.add_bar(x=abc["Product"], y=abc["Sales"], marker_color=[ABC_COLORS[c] for c in abc["Class"]],
                 name="Revenue", hovertemplate="%{x}<br>$%{y:,.0f}<extra></extra>")
     fig.add_scatter(x=abc["Product"], y=abc["Cumulative"], yaxis="y2", mode="lines+markers",
-                    line=dict(color="#2B2118", width=2), name="Cumulative share",
+                    line=dict(color="#374151", width=2), name="Cumulative share",
                     hovertemplate="%{y:.0%}<extra></extra>")
     for level in (0.7, 0.9):
-        fig.add_hline(y=level, yref="y2", line_dash="dot", line_color="rgba(43,33,24,0.4)")
+        fig.add_hline(y=level, yref="y2", line_dash="dot", line_color="rgba(55,65,81,0.35)")
     fig.update_layout(title="Pareto chart", yaxis=dict(title="Revenue ($)"),
                       yaxis2=dict(overlaying="y", side="right", tickformat=".0%", range=[0, 1.05], showgrid=False,
                                   tickvals=[0, 0.5, 0.7, 0.9, 1]))
@@ -300,9 +300,9 @@ elif page == "ABC Analysis":
     with right:
         st.subheader("What to do")
         with st.container(border=True):
-            st.markdown("**🟤 Class A: protect**\n\nNever run out. Feature them in marketing and watch demand closely.")
+            st.markdown("**🟠 Class A: protect**\n\nNever run out. Feature them in marketing and watch demand closely.")
         with st.container(border=True):
-            st.markdown("**🟠 Class B: grow**\n\nKeep moderate stock and look for ways to move them up to A.")
+            st.markdown("**🟡 Class B: grow**\n\nKeep moderate stock and look for ways to move them up to A.")
         with st.container(border=True):
             st.markdown("**⚪ Class C: trim**\n\nKeep stock low and consider replacing the weakest items.")
 
@@ -378,9 +378,9 @@ elif page == "Sales Trends":
         daily.columns = ["Date", "Revenue"]
         daily["7-day average"] = daily["Revenue"].rolling(7, min_periods=1).mean()
         fig = go.Figure()
-        fig.add_bar(x=daily["Date"], y=daily["Revenue"], name="Daily revenue", marker_color="#E6CBA8")
+        fig.add_bar(x=daily["Date"], y=daily["Revenue"], name="Daily revenue", marker_color="#FED7AA")
         fig.add_scatter(x=daily["Date"], y=daily["7-day average"], name="7-day average",
-                        line=dict(color=COFFEE, width=3))
+                        line=dict(color=ACCENT, width=3))
         fig.update_layout(title="Daily revenue", yaxis_title="Revenue ($)")
         best = daily.loc[daily["Revenue"].idxmax()]
         c1, c2, c3 = st.columns(3)
@@ -393,7 +393,7 @@ elif page == "Sales Trends":
         weekly["Change"] = weekly["Sales_Amount"].pct_change()
         fig = px.bar(weekly, x="Week", y="Sales_Amount", title="Weekly revenue",
                      labels={"Sales_Amount": "Revenue ($)", "Week": "Week starting"}, text_auto="$,.0f")
-        fig.update_traces(marker_color=COFFEE)
+        fig.update_traces(marker_color=ACCENT)
         last = weekly.iloc[-1]
         c1, c2, c3 = st.columns(3)
         c1.metric("Average per week", money(weekly["Sales_Amount"].mean()), border=True)
@@ -429,7 +429,7 @@ elif page == "Inventory":
                      title="Stock by product", labels={"Product_Name": "", "Stock": "Units"},
                      color_discrete_sequence=PALETTE)
         fig.update_yaxes(categoryorder="total ascending")
-        fig.add_vline(x=threshold, line_dash="dot", line_color="#B5485E",
+        fig.add_vline(x=threshold, line_dash="dot", line_color="#DC2626",
                       annotation_text="low-stock line", annotation_position="top")
         st.plotly_chart(style(fig, height=480), width="stretch")
     with right:
@@ -458,7 +458,7 @@ elif page == "Customers":
     with left:
         fig = px.bar(cust, x=cust["Customer_ID"].astype(str), y="Total_Spent", title="Total spending per customer",
                      labels={"x": "Customer", "Total_Spent": "Total spent ($)"})
-        fig.update_traces(marker_color=COFFEE)
+        fig.update_traces(marker_color=ACCENT)
         fig.add_hline(y=cust["Total_Spent"].mean(), line_dash="dot", annotation_text="average")
         fig.update_xaxes(type="category")
         st.plotly_chart(style(fig, height=400, legend=False), width="stretch")
