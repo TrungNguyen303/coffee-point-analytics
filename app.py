@@ -1,287 +1,195 @@
+"""Coffee Point Analytics: a Streamlit dashboard for a small coffee shop.
+
+Pages: Overview, ABC analysis (products), FRM analysis (customers), Sales trends,
+Inventory and Customer behaviour. Data comes from an Excel workbook with the sheets
+Orders, Inventory and Customers; the bundled sample is used by default.
+"""
+
 from pathlib import Path
 
-import streamlit as st
 import pandas as pd
-import numpy as np
 import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
 
-# Helper function to calculate Sales_Amount
-def calculate_sales_amount(orders):
-    orders["Sales_Amount"] = orders["Quantity"] * orders["Price"]
-    return orders
+# --------------------------------------------------------------------------
+# Page setup and styling
+# --------------------------------------------------------------------------
 
-# Define ABC Analysis function
-def abc_analysis(orders, inventory):
-    st.subheader("ABC Analysis: Product Classification")
-    # Merge orders with inventory to get product names
-    orders = orders.merge(inventory, on="Product_ID")
+st.set_page_config(page_title="Coffee Point Analytics", page_icon="☕", layout="wide")
 
-    # Calculate Sales_Amount
-    orders = calculate_sales_amount(orders)
+SAMPLE_DATA = Path(__file__).parent / "data" / "Coffee_Point_Data.xlsx"
 
-    # Group by product and calculate total sales
-    product_sales = orders.groupby('Product_Name')['Sales_Amount'].sum().sort_values(ascending=False)
-    total_sales = product_sales.sum()
-    product_sales_percentage = (product_sales / total_sales).cumsum()
+COFFEE = "#6F4E37"
+PALETTE = ["#6F4E37", "#C08552", "#E6B17E", "#8C9A5B", "#5B7C99", "#B5485E", "#A39382"]
+ABC_COLORS = {"A": "#6F4E37", "B": "#C08552", "C": "#E6CBA8"}
+SEGMENT_COLORS = {
+    "VIPs": "#6F4E37",
+    "Loyal Customers": "#C08552",
+    "Potential Loyalists": "#8C9A5B",
+    "Need Attention": "#E6B17E",
+    "At Risk": "#B5485E",
+    "Lost Customers": "#A39382",
+}
+SEGMENT_ORDER = list(SEGMENT_COLORS)
 
-    # Classify products into A, B, and C categories
-    abc_classification = pd.cut(product_sales_percentage, bins=[0, 0.7, 0.9, 1], labels=['A', 'B', 'C'])
-    abc_result = pd.DataFrame({
-        'Product': product_sales.index,
-        'Sales': product_sales.values,
-        'Percentage': product_sales_percentage.values,
-        'Category': abc_classification
-    })
-
-    # Display results
-    st.write("ABC Analysis Results:")
-    st.dataframe(abc_result)
-
-    # Plotting the results
-    fig = px.bar(abc_result, x='Product', y='Sales', color='Category', title="ABC Analysis")
-    st.plotly_chart(fig)
-
-    # Explanation and Recommendations
-    st.markdown("""
-        ### Criteria for ABC Classification:
-        - **Category A**: Top 70% of total sales (most critical products).
-        - **Category B**: Next 20% of total sales (important but less critical).
-        - **Category C**: Bottom 10% of total sales (least critical products).
-
-        ### Conclusions and Recommendations:
-        - **Category A (High Priority)**:
-          - **Criteria**: These products contribute to 70% of total sales.
-          - **Recommendations**:
-            - Ensure optimal stock levels to avoid stockouts.
-            - Prioritize these products in marketing campaigns and sales strategies.
-            - Monitor demand trends closely to ensure availability.
-        - **Category B (Medium Priority)**:
-          - **Criteria**: These products contribute to the next 20% of total sales.
-          - **Recommendations**:
-            - Maintain moderate stock levels, balancing availability and cost.
-            - Explore opportunities to increase sales.
-            - Keep monitoring performance and move high-performing products to Category A if possible.
-        - **Category C (Low Priority)**:
-          - **Criteria**: These products contribute to the bottom 10% of total sales.
-          - **Recommendations**:
-            - Minimize inventory and reduce investment in these products.
-            - Consider discontinuing or replacing low-performing items with better alternatives.
-            - Focus on streamlining the product portfolio to improve efficiency.
-    """)
-
-# Define FRM Analysis function with segmentation, pie chart, and benchmarks
-def frm_analysis(orders):
-    st.subheader("FRM Analysis: Customer Behavior")
-    # Calculate Sales_Amount
-    orders = calculate_sales_amount(orders)
-
-    # Group by customer and calculate metrics
-    frm_data = orders.groupby('Customer_ID').agg({
-        'Order_Date': lambda x: (orders['Order_Date'].max() - x.max()).days,  # Recency
-        'Order_ID': 'count',  # Frequency
-        'Sales_Amount': 'sum'  # Monetary
-    }).rename(columns={'Order_Date': 'Recency', 'Order_ID': 'Frequency', 'Sales_Amount': 'Monetary'})
-
-    # Segment customers using quantiles
-    frm_data['Recency_Score'] = pd.qcut(frm_data['Recency'], q=4, labels=[4, 3, 2, 1])
-    frm_data['Frequency_Score'] = pd.qcut(frm_data['Frequency'], q=4, labels=[1, 2, 3, 4])
-    frm_data['Monetary_Score'] = pd.qcut(frm_data['Monetary'], q=4, labels=[1, 2, 3, 4])
-    frm_data['FRM_Score'] = frm_data['Recency_Score'].astype(str) + frm_data['Frequency_Score'].astype(str) + frm_data['Monetary_Score'].astype(str)
-
-    # Classify customers into segments based on FRM Score
-    frm_data['Segment'] = frm_data['FRM_Score'].apply(classify_customer_segment)
-
-    st.write("FRM Analysis Results:")
-    st.dataframe(frm_data)
-
-    # Plotting FRM results: Scatter Plot
-    fig = px.scatter(frm_data, x='Recency', y='Monetary', size='Frequency', color='Segment',
-                     title="FRM Customer Segmentation",
-                     labels={'Recency': 'Recency (Days)', 'Monetary': 'Monetary Value', 'Frequency': 'Order Frequency'})
-    st.plotly_chart(fig)
-
-    # Adding a Pie Chart for Segment Distribution
-    segment_counts = frm_data['Segment'].value_counts().reset_index()
-    segment_counts.columns = ['Segment', 'Count']
-    fig_pie = px.pie(segment_counts, values='Count', names='Segment', title='Customer Segment Distribution')
-    st.plotly_chart(fig_pie)
-
-    # Conclusions and Recommendations with Benchmarks
-    st.markdown("""
-        ### Conclusions and Recommendations with Benchmarks:
-
-        - **VIP** (Recency: 4, Frequency: 3-4, Monetary: 3-4):
-          - These are most valuable customers who purchase frequently, recently, and spend the most.
-          - **Recommendations**:
-            - Reward them with VIP programs, exclusive discounts, and personalized offers.
-            - Engage them further to encourage advocacy and word-of-mouth referrals.
-
-        - **Loyal Customers** (Recency: 3-4, Frequency: 3-4, Monetary: 2-3):
-          - These customers are regular buyers but may not spend as much as VIPs.
-          - **Recommendations**:
-            - Promote cross-sell and upsell opportunities to increase their spending.
-            - Keep them engaged with loyalty rewards and updates on new products.
-
-        - **Potential Loyalists** (Recency: 3-4, Frequency: 2-3, Monetary: 2-3):
-          - These are relatively new customers who show potential to become loyal.
-          - **Recommendations**:
-            - Nurture them with targeted discounts, welcome offers, or loyalty programs.
-            - Monitor their purchasing behavior to transition them into Loyal Customers or VIPs.
-
-        - **Need Attention** (Recency: 2, Frequency: 2-3, Monetary: 1-2):
-          - These customers haven't purchased recently and are at risk of disengaging.
-          - **Recommendations**:
-            - Re-engage them with personalized offers or reminders.
-            - Address any issues they might have faced during previous purchases.
-
-        - **At Risk** (Recency: 1, Frequency: 2-3, Monetary: 1-2):
-          - These customers have low recent activity and could be close to churning.
-          - **Recommendations**:
-            - Use win-back campaigns, such as discounts or reactivation emails.
-            - Offer incentives to bring them back to the purchasing cycle.
-
-        - **Lost Customers** (Recency: 1, Frequency: 1-2, Monetary: 1-2):
-          - These customers haven't purchased in a long time and may no longer be active.
-          - **Recommendations**:
-            - Evaluate if it's worth re-engaging them or focus resources on acquiring new customers.
-            - If attempting re-engagement, target them with significant offers or new product launches.
-    """)
-    
-# Helper function to classify customer segments
-def classify_customer_segment(frm_score):
-    """Classify customers based on FRM score."""
-    recency = int(frm_score[0])
-    frequency = int(frm_score[1])
-    monetary = int(frm_score[2])
-
-    if recency == 4 and frequency >= 3 and monetary >= 3:
-        return "VIPs"
-    elif recency >= 3 and frequency >= 3:
-        return "Loyal Customers"
-    elif recency >= 3 and frequency >= 2:
-        return "Potential Loyalists"
-    elif recency == 2 and frequency >= 2:
-        return "Need Attention"
-    elif recency == 1 and frequency >= 2:
-        return "At Risk"
-    else:
-        return "Lost Customers"
-
-
-# Define Customer Behavior Analysis
-def customer_behavior(customers):
-    st.subheader("Customer Behavior Analysis")
-    # Visualize total spending
-    fig = px.bar(customers, x="Customer_ID", y="Total_Spent", title="Total Spending per Customer")
-    st.plotly_chart(fig)
-
-    # Recent Purchase Dates
-    recent_purchases = customers.sort_values("Last_Purchase_Date", ascending=False)
-    st.write("Recent Purchase Dates:")
-    st.dataframe(recent_purchases)
-
-# Define function to visualize sales trends (daily and weekly with week numbers)
-def sales_trends(orders):
-    st.subheader("Sales Trends")
-    # Calculate daily sales
-    orders = calculate_sales_amount(orders)
-    daily_sales = orders.groupby("Order_Date")["Sales_Amount"].sum().reset_index()
-    daily_sales.columns = ["Date", "Daily_Sales"]
-
-    # Calculate weekly sales
-    orders["Week_Number"] = orders["Order_Date"].dt.isocalendar().week
-    orders["Year"] = orders["Order_Date"].dt.year
-    weekly_sales = orders.groupby(["Year", "Week_Number"])["Sales_Amount"].sum().reset_index()
-    weekly_sales["Week"] = "Year " + weekly_sales["Year"].astype(str) + " - Week " + weekly_sales["Week_Number"].astype(str)
-    weekly_sales.columns = ["Year", "Week_Number", "Weekly_Sales", "Week"]
-
-    # Daily Sales Line Chart
-    st.markdown("### Daily Sales Trends")
-    fig_daily = px.line(daily_sales, x="Date", y="Daily_Sales", title="Daily Sales Trends", labels={"Date": "Date", "Daily_Sales": "Sales Amount"})
-    st.plotly_chart(fig_daily)
-
-    # Weekly Sales Line Chart
-    st.markdown("### Weekly Sales Trends")
-    fig_weekly = px.line(weekly_sales, x="Week", y="Weekly_Sales", title="Weekly Sales Trends", labels={"Week": "Week Number", "Weekly_Sales": "Sales Amount"})
-    st.plotly_chart(fig_weekly)
-
-
-# Define function to visualize inventory status
-def inventory_status(inventory):
-    st.subheader("Inventory Status")
-
-    # Product-level inventory chart
-    fig_product = px.bar(
-        inventory,
-        x="Product_Name",
-        y="Stock",
-        title="Inventory Levels by Product",
-        labels={"Stock": "Inventory", "Product_Name": "Product"},
-    )
-    st.plotly_chart(fig_product)
-
-    # Category-level inventory chart
-    category_inventory = inventory.groupby("Category")["Stock"].sum().reset_index()
-    fig_category = px.bar(
-        category_inventory,
-        x="Category",
-        y="Stock",
-        title="Inventory Levels by Category",
-        labels={"Stock": "Inventory", "Category": "Product Category"},
-    )
-    st.plotly_chart(fig_category)
-
-# Streamlit App
-st.title("Coffee Point Data Analysis App")
-
-# Sidebar for navigation
-st.sidebar.title("Navigation")
-page = st.sidebar.selectbox(
-    "Choose a page:",
-    ["Home", "ABC Analysis", "FRM Analysis", "Sales Trends", "Inventory Status", "Customer Behavior"]
+st.markdown(
+    """
+    <style>
+      .block-container {padding-top: 2rem; padding-bottom: 3rem;}
+      [data-testid="stMetricLabel"] p {font-size: 0.85rem; opacity: 0.75;}
+      h1, h2, h3 {letter-spacing: -0.01em;}
+      .page-caption {opacity: 0.7; margin-top: -0.6rem; margin-bottom: 1.2rem;}
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
-# File upload for primary dataset
-uploaded_file = st.file_uploader("Upload your Coffee Point data file (Excel format)", type=["xlsx"])
 
-# Fall back to the bundled sample dataset so the app can be tried without a file
-SAMPLE_DATA = Path(__file__).parent / "data" / "Coffee_Point_Data.xlsx"
-data_source = uploaded_file
-if data_source is None and SAMPLE_DATA.exists():
-    if st.checkbox("Or use the sample dataset (data/Coffee_Point_Data.xlsx)"):
-        data_source = SAMPLE_DATA
+def style(fig, height=380, legend=True):
+    """Apply one consistent look to every Plotly chart."""
+    fig.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=10, r=10, t=50, b=20),
+        font=dict(family="Inter, Segoe UI, sans-serif", size=13),
+        title=dict(font=dict(size=16), x=0, xanchor="left"),
+        legend=dict(orientation="h", yanchor="top", y=-0.15, x=0, xanchor="left", title=None)
+        if legend else dict(visible=False),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(gridcolor="rgba(128,128,128,0.15)")
+    return fig
 
-if data_source:
-    # Load primary data
-    sheets = pd.read_excel(data_source, sheet_name=["Orders", "Inventory", "Customers"])
-    orders = sheets["Orders"]
-    inventory = sheets["Inventory"]
-    customers = sheets["Customers"]
 
-    # Navigation Logic
-    if page == "Home":
-        st.write("Welcome to the Coffee Point Data Analysis App!")
-        st.write("Preview of Orders data:")
-        st.dataframe(orders.head())
-        st.write("Preview of Inventory data:")
-        st.dataframe(inventory.head())
-        st.write("Preview of Customers data:")
-        st.dataframe(customers.head())
+def page_header(title, caption):
+    st.title(title)
+    st.markdown(f"<p class='page-caption'>{caption}</p>", unsafe_allow_html=True)
 
-    elif page == "ABC Analysis":
-        abc_analysis(orders, inventory)
 
-    elif page == "FRM Analysis":
-        frm_analysis(orders)
+def money(x):
+    return f"${x:,.0f}"
 
-    elif page == "Sales Trends":
-        sales_trends(orders)
 
-    elif page == "Inventory Status":
-        inventory_status(inventory)
+def csv_download(df, filename, label="Download CSV"):
+    st.download_button(label, df.to_csv(index=False).encode("utf-8"), file_name=filename,
+                       mime="text/csv", icon=":material/download:")
 
-    elif page == "Customer Behavior":
-        customer_behavior(customers)
 
-else:
-    st.info("Please upload a valid Excel file to proceed.")
+# --------------------------------------------------------------------------
+# Data
+# --------------------------------------------------------------------------
+
+@st.cache_data(show_spinner="Loading data…")
+def load_data(source):
+    sheets = pd.read_excel(source, sheet_name=["Orders", "Inventory", "Customers"])
+    orders = sheets["Orders"].copy()
+    inventory = sheets["Inventory"].copy()
+    customers = sheets["Customers"].copy()
+    orders["Order_Date"] = pd.to_datetime(orders["Order_Date"])
+    customers["Last_Purchase_Date"] = pd.to_datetime(customers["Last_Purchase_Date"])
+    orders["Sales_Amount"] = orders["Quantity"] * orders["Price"]
+    orders = orders.merge(inventory[["Product_ID", "Product_Name", "Category"]], on="Product_ID", how="left")
+    return orders, inventory, customers
+
+
+# --------------------------------------------------------------------------
+# Sidebar: data source, navigation, filters
+# --------------------------------------------------------------------------
+
+# page name -> (menu label, URL slug)
+PAGES = {
+    "Overview": ("🏠  Overview", "overview"),
+}
+
+with st.sidebar:
+    st.markdown("## ☕ Coffee Point")
+    st.caption("Sales, product and customer analytics")
+
+    page = st.radio("Navigate", list(PAGES), format_func=lambda p: PAGES[p][0], label_visibility="collapsed")
+
+    st.divider()
+    st.markdown("**Data**")
+    uploaded = st.file_uploader("Upload your own Excel file", type=["xlsx"],
+                                help="Needs the sheets Orders, Inventory and Customers.")
+
+source = uploaded if uploaded is not None else (SAMPLE_DATA if SAMPLE_DATA.exists() else None)
+if source is None:
+    st.title("☕ Coffee Point Analytics")
+    st.info("Upload an Excel file with the sheets **Orders**, **Inventory** and **Customers** to start.")
+    st.stop()
+
+try:
+    orders_all, inventory, customers = load_data(source)
+except Exception as exc:  # wrong sheets or columns
+    st.error(f"Couldn't read this file: {exc}")
+    st.stop()
+
+with st.sidebar:
+    st.caption("Using your uploaded file" if uploaded is not None else "Using the sample dataset")
+    first, last = orders_all["Order_Date"].min().date(), orders_all["Order_Date"].max().date()
+    date_range = st.date_input("Order dates", value=(first, last), min_value=first, max_value=last)
+    categories = sorted(orders_all["Category"].dropna().unique())
+    chosen = st.multiselect("Categories", categories, default=categories)
+
+start, end = (date_range if isinstance(date_range, tuple) and len(date_range) == 2 else (first, last))
+orders = orders_all[
+    orders_all["Order_Date"].dt.date.between(start, end) & orders_all["Category"].isin(chosen)
+].copy()
+
+if orders.empty:
+    st.warning("No orders match these filters. Widen the date range or pick more categories.")
+    st.stop()
+
+# --------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------
+
+if page == "Overview":
+    page_header("☕ Coffee Point Analytics", f"{start:%d %b %Y} – {end:%d %b %Y} · {len(chosen)} categories")
+
+    revenue = orders["Sales_Amount"].sum()
+    n_orders = orders["Order_ID"].nunique()
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Revenue", money(revenue), border=True)
+    c2.metric("Orders", f"{n_orders:,}", border=True)
+    c3.metric("Avg order value", f"${revenue / n_orders:,.2f}", border=True)
+    c4.metric("Customers", orders["Customer_ID"].nunique(), border=True)
+    c5.metric("Items sold", f"{orders['Quantity'].sum():,}", border=True)
+
+    left, right = st.columns([2, 1])
+    with left:
+        weekly = orders.set_index("Order_Date").resample("W-MON", label="left", closed="left")["Sales_Amount"].sum().reset_index()
+        fig = px.area(weekly, x="Order_Date", y="Sales_Amount", title="Weekly revenue",
+                      labels={"Order_Date": "", "Sales_Amount": "Revenue ($)"})
+        fig.update_traces(line_color=COFFEE, fillcolor="rgba(111,78,55,0.18)")
+        st.plotly_chart(style(fig, legend=False), width="stretch")
+    with right:
+        by_cat = orders.groupby("Category")["Sales_Amount"].sum().reset_index()
+        fig = px.pie(by_cat, names="Category", values="Sales_Amount", hole=0.55, title="Revenue by category",
+                     color_discrete_sequence=PALETTE)
+        fig.update_traces(textinfo="percent+label", textposition="outside")
+        st.plotly_chart(style(fig, legend=False), width="stretch")
+
+    left, right = st.columns(2)
+    with left:
+        top = orders.groupby("Product_Name")["Sales_Amount"].sum().nlargest(5).sort_values().reset_index()
+        fig = px.bar(top, x="Sales_Amount", y="Product_Name", orientation="h", title="Top 5 products",
+                     labels={"Sales_Amount": "Revenue ($)", "Product_Name": ""}, text_auto="$,.0f")
+        fig.update_traces(marker_color=COFFEE)
+        st.plotly_chart(style(fig, height=320, legend=False), width="stretch")
+    with right:
+        weekday = orders.assign(Day=orders["Order_Date"].dt.day_name()).groupby("Day")["Sales_Amount"].mean()
+        weekday = weekday.reindex(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]).reset_index()
+        fig = px.bar(weekday, x="Day", y="Sales_Amount", title="Average order value by weekday",
+                     labels={"Sales_Amount": "Avg order ($)", "Day": ""})
+        fig.update_traces(marker_color="#C08552")
+        st.plotly_chart(style(fig, height=320, legend=False), width="stretch")
+
+    with st.expander("Preview the raw data"):
+        t1, t2, t3 = st.tabs(["Orders", "Inventory", "Customers"])
+        t1.dataframe(orders_all.head(50), width="stretch", hide_index=True)
+        t2.dataframe(inventory, width="stretch", hide_index=True)
+        t3.dataframe(customers, width="stretch", hide_index=True)
