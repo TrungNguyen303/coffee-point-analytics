@@ -96,12 +96,31 @@ def load_data(source):
 
 
 # --------------------------------------------------------------------------
+# Analyses (same logic as the original project)
+# --------------------------------------------------------------------------
+
+def abc_table(orders):
+    product_sales = orders.groupby("Product_Name")["Sales_Amount"].sum().sort_values(ascending=False)
+    share = product_sales / product_sales.sum()
+    cumulative = share.cumsum()
+    category = pd.cut(cumulative, bins=[0, 0.7, 0.9, 1.0000001], labels=["A", "B", "C"])
+    return pd.DataFrame({
+        "Product": product_sales.index,
+        "Sales": product_sales.values,
+        "Share": share.values,
+        "Cumulative": cumulative.values,
+        "Class": category.astype(str).values,
+    })
+
+
+# --------------------------------------------------------------------------
 # Sidebar: data source, navigation, filters
 # --------------------------------------------------------------------------
 
 # page name -> (menu label, URL slug)
 PAGES = {
     "Overview": ("🏠  Overview", "overview"),
+    "ABC Analysis": ("🏷️  ABC Analysis", "abc"),
 }
 
 with st.sidebar:
@@ -193,3 +212,49 @@ if page == "Overview":
         t1.dataframe(orders_all.head(50), width="stretch", hide_index=True)
         t2.dataframe(inventory, width="stretch", hide_index=True)
         t3.dataframe(customers, width="stretch", hide_index=True)
+
+
+elif page == "ABC Analysis":
+    page_header("🏷️ ABC Analysis", "Products ranked by revenue: A = first 70% of sales, B = next 20%, C = last 10%")
+    abc = abc_table(orders)
+
+    cols = st.columns(3)
+    for col, cls, label in zip(cols, "ABC", ["High priority", "Medium priority", "Low priority"]):
+        part = abc[abc["Class"] == cls]
+        col.metric(f"Class {cls} · {label} · {part['Share'].sum():.0%} of revenue", f"{len(part)} products",
+                   border=True)
+
+    fig = go.Figure()
+    fig.add_bar(x=abc["Product"], y=abc["Sales"], marker_color=[ABC_COLORS[c] for c in abc["Class"]],
+                name="Revenue", hovertemplate="%{x}<br>$%{y:,.0f}<extra></extra>")
+    fig.add_scatter(x=abc["Product"], y=abc["Cumulative"], yaxis="y2", mode="lines+markers",
+                    line=dict(color="#2B2118", width=2), name="Cumulative share",
+                    hovertemplate="%{y:.0%}<extra></extra>")
+    for level in (0.7, 0.9):
+        fig.add_hline(y=level, yref="y2", line_dash="dot", line_color="rgba(43,33,24,0.4)")
+    fig.update_layout(title="Pareto chart", yaxis=dict(title="Revenue ($)"),
+                      yaxis2=dict(overlaying="y", side="right", tickformat=".0%", range=[0, 1.05], showgrid=False,
+                                  tickvals=[0, 0.5, 0.7, 0.9, 1]))
+    st.plotly_chart(style(fig, height=420), width="stretch")
+
+    left, right = st.columns([3, 2])
+    with left:
+        st.subheader("Product classes")
+        st.dataframe(
+            abc, width="stretch", hide_index=True,
+            column_config={
+                "Sales": st.column_config.NumberColumn("Revenue", format="dollar"),
+                "Share": st.column_config.ProgressColumn("Share", format="percent", min_value=0, max_value=abc["Share"].max(),
+                                                         help="Share of total revenue"),
+                "Cumulative": st.column_config.NumberColumn("Cumulative", format="percent"),
+            },
+        )
+        csv_download(abc, "abc_analysis.csv")
+    with right:
+        st.subheader("What to do")
+        with st.container(border=True):
+            st.markdown("**🟤 Class A: protect**\n\nNever run out. Feature them in marketing and watch demand closely.")
+        with st.container(border=True):
+            st.markdown("**🟠 Class B: grow**\n\nKeep moderate stock and look for ways to move them up to A.")
+        with st.container(border=True):
+            st.markdown("**⚪ Class C: trim**\n\nKeep stock low and consider replacing the weakest items.")
