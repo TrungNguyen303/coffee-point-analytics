@@ -113,6 +113,44 @@ def abc_table(orders):
     })
 
 
+def classify_customer_segment(frm_score):
+    recency, frequency, monetary = (int(c) for c in frm_score)
+    if recency == 4 and frequency >= 3 and monetary >= 3:
+        return "VIPs"
+    if recency >= 3 and frequency >= 3:
+        return "Loyal Customers"
+    if recency >= 3 and frequency >= 2:
+        return "Potential Loyalists"
+    if recency == 2 and frequency >= 2:
+        return "Need Attention"
+    if recency == 1 and frequency >= 2:
+        return "At Risk"
+    return "Lost Customers"
+
+
+def quartile_score(series, labels):
+    """Quartile score; falls back to ranks when ties make quartile edges repeat."""
+    try:
+        return pd.qcut(series, q=4, labels=labels)
+    except ValueError:
+        return pd.qcut(series.rank(method="first"), q=4, labels=labels)
+
+
+def frm_table(orders):
+    last_day = orders["Order_Date"].max()
+    frm = orders.groupby("Customer_ID").agg(
+        Recency=("Order_Date", lambda x: (last_day - x.max()).days),
+        Frequency=("Order_ID", "count"),
+        Monetary=("Sales_Amount", "sum"),
+    )
+    frm["R"] = quartile_score(frm["Recency"], [4, 3, 2, 1])
+    frm["F"] = quartile_score(frm["Frequency"], [1, 2, 3, 4])
+    frm["M"] = quartile_score(frm["Monetary"], [1, 2, 3, 4])
+    frm["FRM_Score"] = frm["R"].astype(str) + frm["F"].astype(str) + frm["M"].astype(str)
+    frm["Segment"] = frm["FRM_Score"].apply(classify_customer_segment)
+    return frm.reset_index()
+
+
 # --------------------------------------------------------------------------
 # Sidebar: data source, navigation, filters
 # --------------------------------------------------------------------------
@@ -121,6 +159,7 @@ def abc_table(orders):
 PAGES = {
     "Overview": ("🏠  Overview", "overview"),
     "ABC Analysis": ("🏷️  ABC Analysis", "abc"),
+    "FRM Analysis": ("👥  FRM Analysis", "frm"),
 }
 
 with st.sidebar:
@@ -258,3 +297,59 @@ elif page == "ABC Analysis":
             st.markdown("**🟠 Class B: grow**\n\nKeep moderate stock and look for ways to move them up to A.")
         with st.container(border=True):
             st.markdown("**⚪ Class C: trim**\n\nKeep stock low and consider replacing the weakest items.")
+
+
+elif page == "FRM Analysis":
+    page_header("👥 FRM Analysis", "Customers scored 1–4 on Recency, Frequency and Monetary value, then grouped into segments")
+    frm = frm_table(orders)
+    counts = frm["Segment"].value_counts().reindex(SEGMENT_ORDER, fill_value=0)
+
+    cols = st.columns(6)
+    for col, seg in zip(cols, SEGMENT_ORDER):
+        col.metric(seg, int(counts[seg]), border=True)
+
+    left, right = st.columns([3, 2])
+    with left:
+        fig = px.scatter(frm, x="Recency", y="Monetary", size="Frequency", color="Segment",
+                         color_discrete_map=SEGMENT_COLORS, category_orders={"Segment": SEGMENT_ORDER},
+                         hover_data={"Customer_ID": True, "FRM_Score": True},
+                         labels={"Recency": "Days since last order", "Monetary": "Total spent ($)"},
+                         title="Customer map (bubble size = number of orders)")
+        st.plotly_chart(style(fig, height=430), width="stretch")
+    with right:
+        seg_df = counts[counts > 0].reset_index()
+        seg_df.columns = ["Segment", "Customers"]
+        fig = px.pie(seg_df, names="Segment", values="Customers", hole=0.55, title="Segment mix",
+                     color="Segment", color_discrete_map=SEGMENT_COLORS)
+        fig.update_traces(textinfo="value+percent")
+        st.plotly_chart(style(fig, height=430), width="stretch")
+
+    st.subheader("Playbook")
+    playbook = {
+        "VIPs": ("R 4 · F 3–4 · M 3–4", "Your best customers: recent, frequent and high-spending.",
+                 "Reward with VIP perks and exclusive offers; ask for reviews and referrals."),
+        "Loyal Customers": ("R 3–4 · F 3–4", "Regular buyers who could spend more.",
+                            "Cross-sell and upsell; keep them engaged with loyalty rewards."),
+        "Potential Loyalists": ("R 3–4 · F 2–3", "Recent customers showing promise.",
+                                "Nurture with welcome offers and a loyalty programme."),
+        "Need Attention": ("R 2 · F 2–3", "Haven't bought recently and may drift away.",
+                           "Send personalised reminders and fix any past issues."),
+        "At Risk": ("R 1 · F 2–3", "Used to buy, now gone quiet.",
+                    "Run win-back campaigns with a clear incentive."),
+        "Lost Customers": ("Everything else", "Inactive for a long time or bought rarely.",
+                           "Re-engage only with strong offers; focus budget on better segments."),
+    }
+    tabs = st.tabs([f"{seg} ({int(counts[seg])})" for seg in SEGMENT_ORDER])
+    for tab, seg in zip(tabs, SEGMENT_ORDER):
+        rule, who, action = playbook[seg]
+        with tab:
+            a, b = st.columns([2, 3])
+            a.markdown(f"**Rule:** {rule}\n\n**Who:** {who}\n\n**Action:** {action}")
+            members = frm[frm["Segment"] == seg][["Customer_ID", "Recency", "Frequency", "Monetary", "FRM_Score"]]
+            if members.empty:
+                b.caption("No customers in this segment for the current filters.")
+            else:
+                b.dataframe(members, width="stretch", hide_index=True,
+                            column_config={"Monetary": st.column_config.NumberColumn("Monetary", format="dollar")})
+
+    csv_download(frm, "frm_segments.csv")
