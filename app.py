@@ -161,6 +161,7 @@ PAGES = {
     "ABC Analysis": ("🏷️  ABC Analysis", "abc"),
     "FRM Analysis": ("👥  FRM Analysis", "frm"),
     "Sales Trends": ("📈  Sales Trends", "trends"),
+    "Inventory": ("📦  Inventory", "inventory"),
 }
 
 with st.sidebar:
@@ -396,3 +397,39 @@ elif page == "Sales Trends":
     fig = px.area(by_cat, x="Week", y="Sales_Amount", color="Category", title="Weekly revenue by category",
                   labels={"Sales_Amount": "Revenue ($)", "Week": ""}, color_discrete_sequence=PALETTE)
     st.plotly_chart(style(fig, height=360), width="stretch")
+
+
+elif page == "Inventory":
+    page_header("📦 Inventory", "Current stock by product and category, with low-stock alerts")
+    threshold = st.slider("Low-stock threshold (units)", 5, 60, 30, step=5)
+    inv = inventory.copy()
+    inv["Status"] = inv["Stock"].apply(lambda s: "Low stock" if s < threshold else "OK")
+    low = inv[inv["Status"] == "Low stock"].sort_values("Stock")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Products", len(inv), border=True)
+    c2.metric("Units in stock", f"{inv['Stock'].sum():,}", border=True)
+    c3.metric("Low-stock products", len(low), border=True)
+    c4.metric(f"Lowest stock · {inv.loc[inv['Stock'].idxmin(), 'Product_Name']}", f"{inv['Stock'].min()} units",
+              border=True)
+
+    left, right = st.columns([2, 1])
+    with left:
+        fig = px.bar(inv.sort_values("Stock"), x="Stock", y="Product_Name", color="Category", orientation="h",
+                     title="Stock by product", labels={"Product_Name": "", "Stock": "Units"},
+                     color_discrete_sequence=PALETTE)
+        fig.update_yaxes(categoryorder="total ascending")
+        fig.add_vline(x=threshold, line_dash="dot", line_color="#B5485E",
+                      annotation_text="low-stock line", annotation_position="top")
+        st.plotly_chart(style(fig, height=480), width="stretch")
+    with right:
+        cat = inv.groupby("Category")["Stock"].sum().reset_index()
+        fig = px.pie(cat, names="Category", values="Stock", hole=0.55, title="Stock by category",
+                     color_discrete_sequence=PALETTE)
+        fig.update_traces(textinfo="value+label")
+        st.plotly_chart(style(fig, height=300, legend=False), width="stretch")
+        if low.empty:
+            st.success("No products below the threshold.")
+        else:
+            st.error(f"{len(low)} product{'s' if len(low) > 1 else ''} need{'' if len(low) > 1 else 's'} restocking")
+            st.dataframe(low[["Product_Name", "Category", "Stock"]], width="stretch", hide_index=True)
