@@ -160,6 +160,7 @@ PAGES = {
     "Overview": ("🏠  Overview", "overview"),
     "ABC Analysis": ("🏷️  ABC Analysis", "abc"),
     "FRM Analysis": ("👥  FRM Analysis", "frm"),
+    "Sales Trends": ("📈  Sales Trends", "trends"),
 }
 
 with st.sidebar:
@@ -353,3 +354,45 @@ elif page == "FRM Analysis":
                             column_config={"Monetary": st.column_config.NumberColumn("Monetary", format="dollar")})
 
     csv_download(frm, "frm_segments.csv")
+
+
+elif page == "Sales Trends":
+    page_header("📈 Sales Trends", "Revenue over time, with a 7-day moving average to smooth out daily noise")
+    view = st.segmented_control("View", ["Daily", "Weekly"], default="Daily", label_visibility="collapsed") or "Daily"
+
+    if view == "Daily":
+        daily = orders.groupby(orders["Order_Date"].dt.date)["Sales_Amount"].sum()
+        daily.index = pd.to_datetime(daily.index)
+        daily = daily.asfreq("D", fill_value=0).reset_index()
+        daily.columns = ["Date", "Revenue"]
+        daily["7-day average"] = daily["Revenue"].rolling(7, min_periods=1).mean()
+        fig = go.Figure()
+        fig.add_bar(x=daily["Date"], y=daily["Revenue"], name="Daily revenue", marker_color="#E6CBA8")
+        fig.add_scatter(x=daily["Date"], y=daily["7-day average"], name="7-day average",
+                        line=dict(color=COFFEE, width=3))
+        fig.update_layout(title="Daily revenue", yaxis_title="Revenue ($)")
+        best = daily.loc[daily["Revenue"].idxmax()]
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Average per day", money(daily["Revenue"].mean()), border=True)
+        c2.metric(f"Best day · {best['Date']:%d %b %Y}", money(best["Revenue"]), border=True)
+        c3.metric("Orders per day", f"{len(orders) / len(daily):.1f}", border=True)
+    else:
+        weekly = orders.assign(Week=orders["Order_Date"].dt.to_period("W-SUN").dt.start_time)
+        weekly = weekly.groupby("Week")["Sales_Amount"].sum().reset_index()
+        weekly["Change"] = weekly["Sales_Amount"].pct_change()
+        fig = px.bar(weekly, x="Week", y="Sales_Amount", title="Weekly revenue",
+                     labels={"Sales_Amount": "Revenue ($)", "Week": "Week starting"}, text_auto="$,.0f")
+        fig.update_traces(marker_color=COFFEE)
+        last = weekly.iloc[-1]
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Average per week", money(weekly["Sales_Amount"].mean()), border=True)
+        c2.metric("Best week", money(weekly["Sales_Amount"].max()), border=True)
+        c3.metric("Latest week", money(last["Sales_Amount"]),
+                  f"{last['Change']:+.0%} vs previous" if pd.notna(last["Change"]) else None, border=True)
+    st.plotly_chart(style(fig, height=420), width="stretch")
+
+    by_cat = orders.assign(Week=orders["Order_Date"].dt.to_period("W-SUN").dt.start_time)
+    by_cat = by_cat.groupby(["Week", "Category"])["Sales_Amount"].sum().reset_index()
+    fig = px.area(by_cat, x="Week", y="Sales_Amount", color="Category", title="Weekly revenue by category",
+                  labels={"Sales_Amount": "Revenue ($)", "Week": ""}, color_discrete_sequence=PALETTE)
+    st.plotly_chart(style(fig, height=360), width="stretch")
