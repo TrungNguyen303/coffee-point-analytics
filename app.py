@@ -304,6 +304,10 @@ elif page == "ABC Analysis":
 
 elif page == "FRM Analysis":
     page_header("👥 FRM Analysis", "Customers scored 1–4 on Recency, Frequency and Monetary value, then grouped into segments")
+    if orders["Customer_ID"].nunique() < 4:
+        st.info("FRM scoring splits customers into quartiles, so it needs at least 4 customers. "
+                "Widen the date range or pick more categories.")
+        st.stop()
     frm = frm_table(orders)
     counts = frm["Segment"].value_counts().reindex(SEGMENT_ORDER, fill_value=0)
 
