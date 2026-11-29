@@ -1,0 +1,77 @@
+// Coffee Point: DAX measures
+// In Power BI Desktop: Modeling → New measure, then paste one measure at a time.
+// Put them all in the Orders table (or a separate "_Measures" table) so they're easy to find.
+
+// ---------- Overview KPIs ----------
+
+Revenue = SUM ( Orders[Sales_Amount] )
+
+Order Count = DISTINCTCOUNT ( Orders[Order_ID] )
+
+Avg Order Value = DIVIDE ( [Revenue], [Order Count] )
+
+Customer Count = DISTINCTCOUNT ( Orders[Customer_ID] )
+
+Items Sold = SUM ( Orders[Quantity] )
+
+// ---------- Sales trends ----------
+
+Revenue 7-Day Avg =
+AVERAGEX (
+    DATESINPERIOD ( Calendar[Date], MAX ( Calendar[Date] ), -7, DAY ),
+    [Revenue] + 0
+)
+
+Revenue Previous Week =
+CALCULATE ( [Revenue], DATEADD ( Calendar[Date], -7, DAY ) )
+
+Revenue WoW % =
+DIVIDE ( [Revenue] - [Revenue Previous Week], [Revenue Previous Week] )
+
+Best Day Revenue =
+MAXX ( VALUES ( Calendar[Date] ), [Revenue] )
+
+// ---------- ABC analysis ----------
+// The ABC table already holds Share, Cumulative_Share and ABC_Class (calculated in Python).
+// These measures drive the class cards and the Pareto line.
+
+ABC Products = COUNTROWS ( ABC )
+
+ABC Revenue Share =
+DIVIDE ( SUM ( ABC[Revenue] ), CALCULATE ( SUM ( ABC[Revenue] ), ALL ( ABC ) ) )
+
+ABC Cumulative Share = MAX ( ABC[Cumulative_Share] )
+
+ABC Card Label =
+SELECTEDVALUE ( ABC[ABC_Class] ) & " · " & FORMAT ( [ABC Revenue Share], "0%" ) & " of revenue"
+
+// ---------- FRM analysis ----------
+
+Segment Customers = COUNTROWS ( FRM )
+
+Segment Share =
+DIVIDE ( [Segment Customers], CALCULATE ( [Segment Customers], ALL ( FRM[Segment] ) ) )
+
+Avg Monetary = AVERAGE ( FRM[Monetary] )
+
+// ---------- Inventory ----------
+// First create a numeric what-if parameter: Modeling → New parameter → Numeric range,
+// name "Low Stock Threshold", 5 to 60, increment 5, default 30. Power BI then creates
+// the measure [Low Stock Threshold Value] and a slicer for it.
+
+Units In Stock = SUM ( Products[Stock] )
+
+Low Stock Products =
+COUNTROWS ( FILTER ( Products, Products[Stock] < [Low Stock Threshold Value] ) )
+
+Is Low Stock =
+IF ( SUM ( Products[Stock] ) < [Low Stock Threshold Value], 1, 0 )
+
+Stock Bar Colour =
+IF ( SUM ( Products[Stock] ) < [Low Stock Threshold Value], "#DC2626", "#FB923C" )
+
+// ---------- Customers ----------
+
+Avg Customer Spend = AVERAGE ( Customers[Total_Spent] )
+
+Top Customer Spend = MAX ( Customers[Total_Spent] )
