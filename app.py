@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -242,9 +244,16 @@ page = st.sidebar.selectbox(
 # File upload for primary dataset
 uploaded_file = st.file_uploader("Upload your Coffee Point data file (Excel format)", type=["xlsx"])
 
-if uploaded_file:
+# Fall back to the bundled sample dataset so the app can be tried without a file
+SAMPLE_DATA = Path(__file__).parent / "data" / "Coffee_Point_Data.xlsx"
+data_source = uploaded_file
+if data_source is None and SAMPLE_DATA.exists():
+    if st.checkbox("Or use the sample dataset (data/Coffee_Point_Data.xlsx)"):
+        data_source = SAMPLE_DATA
+
+if data_source:
     # Load primary data
-    sheets = pd.read_excel(uploaded_file, sheet_name=["Orders", "Inventory", "Customers"])
+    sheets = pd.read_excel(data_source, sheet_name=["Orders", "Inventory", "Customers"])
     orders = sheets["Orders"]
     inventory = sheets["Inventory"]
     customers = sheets["Customers"]
