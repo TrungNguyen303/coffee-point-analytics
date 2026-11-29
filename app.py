@@ -244,10 +244,10 @@ uploaded_file = st.file_uploader("Upload your Coffee Point data file (Excel form
 
 if uploaded_file:
     # Load primary data
-    data = pd.ExcelFile(uploaded_file)
-    orders = data.parse("Orders")
-    inventory = data.parse("Inventory")
-    customers = data.parse("Customers")
+    sheets = pd.read_excel(uploaded_file, sheet_name=["Orders", "Inventory", "Customers"])
+    orders = sheets["Orders"]
+    inventory = sheets["Inventory"]
+    customers = sheets["Customers"]
 
     # Navigation Logic
     if page == "Home":
