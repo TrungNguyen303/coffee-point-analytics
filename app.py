@@ -155,7 +155,7 @@ def frm_table(orders):
 # Sidebar: data source, navigation, filters
 # --------------------------------------------------------------------------
 
-# page name -> (menu label, URL slug)
+# page name -> (menu label, URL slug); ?page=<slug> opens a page directly
 PAGES = {
     "Overview": ("🏠  Overview", "overview"),
     "ABC Analysis": ("🏷️  ABC Analysis", "abc"),
@@ -164,12 +164,17 @@ PAGES = {
     "Inventory": ("📦  Inventory", "inventory"),
     "Customers": ("🧾  Customers", "customers"),
 }
+SLUG_TO_PAGE = {slug: name for name, (_, slug) in PAGES.items()}
 
 with st.sidebar:
     st.markdown("## ☕ Coffee Point")
     st.caption("Sales, product and customer analytics")
 
-    page = st.radio("Navigate", list(PAGES), format_func=lambda p: PAGES[p][0], label_visibility="collapsed")
+    names = list(PAGES)
+    start_page = SLUG_TO_PAGE.get(st.query_params.get("page", ""), "Overview")
+    page = st.radio("Navigate", names, index=names.index(start_page),
+                    format_func=lambda p: PAGES[p][0], label_visibility="collapsed")
+    st.query_params["page"] = PAGES[page][1]
 
     st.divider()
     st.markdown("**Data**")
