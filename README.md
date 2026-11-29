@@ -83,6 +83,10 @@ maps to a segment:
   <img src="images/app-inventory.jpg" alt="Inventory page: stock by product with a low-stock line, stock by category and a restock list" width="49%">
 </p>
 
+## Power BI version
+
+The [`powerbi/`](powerbi) folder has everything to rebuild this dashboard in Power BI: a ready-to-load data file (ABC classes and FRM segments already calculated), a light-orange theme, DAX measures and a page-by-page [build guide](powerbi/BUILD_GUIDE.md).
+
 ## Data
 
 The app expects an Excel workbook with three sheets:
@@ -112,6 +116,7 @@ python generate_data.py
 │   ├── coffee_point_analysis.ipynb    # exploratory analysis (data simulation, ABC, FRM, trends)
 │   └── streamlit_app_notebook.ipynb   # original app development notebook
 ├── .streamlit/config.toml         # light-orange theme
+├── powerbi/                       # Power BI data, theme, DAX measures and build guide
 ├── images/                        # README screenshots
 └── requirements.txt
 ```
