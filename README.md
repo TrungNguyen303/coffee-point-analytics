@@ -13,7 +13,7 @@ bundled sample data.
 Python course project by **Trung Nguyen Van**.
 
 <p align="center">
-  <img src="images/app_home.jpg" alt="Coffee Point app home page with sidebar navigation and data previews" width="760">
+  <img src="images/app-overview.jpg" alt="Coffee Point overview page: KPI cards for revenue, orders, average order value, customers and items sold, a weekly revenue chart, revenue by category, top products and average order by weekday" width="900">
 </p>
 
 ## Quick start
@@ -25,19 +25,25 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Then tick **"Or use the sample dataset"**, or upload your own `.xlsx` file, and pick a page
-from the sidebar.
+The app opens with the bundled sample data. Upload your own `.xlsx` file in the sidebar to
+analyse your shop instead.
 
 ## Features
 
 | Page | What it shows |
 |---|---|
-| **Home** | Previews of the Orders, Inventory and Customers sheets |
-| **ABC Analysis** | Ranks products by revenue and labels them A / B / C, with stocking advice for each class |
-| **FRM Analysis** | Scores customers on Recency, Frequency and Monetary value, then splits them into six segments with a playbook for each |
-| **Sales Trends** | Daily and ISO-week revenue lines |
-| **Inventory Status** | Stock per product and per category (Coffee, Tea, Cakes) |
-| **Customer Behavior** | Total spend per customer and most recent purchase dates |
+| **🏠 Overview** | KPI cards (revenue, orders, average order value, customers, items sold), weekly revenue, revenue by category, top 5 products, average order by weekday, raw-data preview |
+| **🏷️ ABC Analysis** | Pareto chart with the 70% / 90% cut-offs, class cards, a product table with share bars, and advice per class |
+| **👥 FRM Analysis** | Segment counts, a customer map, the segment mix, and a playbook tab per segment listing its customers |
+| **📈 Sales Trends** | Daily revenue with a 7-day moving average, or weekly revenue with week-over-week change, plus revenue by category |
+| **📦 Inventory** | Stock by product and category with an adjustable low-stock threshold and a restock list |
+| **🧾 Customers** | Total spend per customer against the average, and most recent purchases |
+
+**Across the app:**
+- Filter every page by date range and product category from the sidebar.
+- Download the ABC, FRM and customer tables as CSV.
+- Open any page directly with a link, for example `?page=abc` or `?page=frm`.
+- Use a light-orange theme with consistent chart colours.
 
 ## Analyses
 
@@ -51,7 +57,7 @@ Products are sorted by revenue and split at **70% / 90%** of cumulative sales:
 | **B** | Next 20% | 4 | Moderate stock; look for growth |
 | **C** | Last 10% | 4 | Minimize stock; consider replacing |
 
-<p align="center"><img src="images/abc_analysis.png" alt="ABC analysis bar chart of revenue per product colored by class" width="850"></p>
+<p align="center"><img src="images/app-abc.jpg" alt="ABC Analysis page: class cards, a Pareto chart of revenue per product with the cumulative share line and 70% and 90% cut-offs, and the product table" width="900"></p>
 
 ### FRM analysis: who are our customers?
 
@@ -68,16 +74,13 @@ maps to a segment:
 | **At Risk** | R = 1, F ≥ 2 | Win-back discounts |
 | **Lost Customers** | Everything else | Re-engage only with strong offers |
 
-<p align="center">
-  <img src="images/frm_scatter.png" alt="Scatter plot of customers by recency and monetary value, colored by segment" width="49%">
-  <img src="images/frm_segments.png" alt="Pie chart of customer segment shares" width="49%">
-</p>
+<p align="center"><img src="images/app-frm.jpg" alt="FRM Analysis page: segment count cards, a customer map of recency against total spend, the segment mix donut and the playbook tabs" width="900"></p>
 
 ### Sales trends and inventory
 
 <p align="center">
-  <img src="images/sales_weekly.png" alt="Weekly revenue line chart" width="49%">
-  <img src="images/inventory_category.png" alt="Stock by product category bar chart" width="49%">
+  <img src="images/app-trends.jpg" alt="Sales Trends page: daily revenue bars with a 7-day moving average line" width="49%">
+  <img src="images/app-inventory.jpg" alt="Inventory page: stock by product with a low-stock line, stock by category and a restock list" width="49%">
 </p>
 
 ## Data
@@ -108,7 +111,8 @@ python generate_data.py
 ├── notebooks/
 │   ├── coffee_point_analysis.ipynb    # exploratory analysis (data simulation, ABC, FRM, trends)
 │   └── streamlit_app_notebook.ipynb   # original app development notebook
-├── images/                        # README screenshots and charts
+├── .streamlit/config.toml         # light-orange theme
+├── images/                        # README screenshots
 └── requirements.txt
 ```
 
