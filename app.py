@@ -162,6 +162,7 @@ PAGES = {
     "FRM Analysis": ("👥  FRM Analysis", "frm"),
     "Sales Trends": ("📈  Sales Trends", "trends"),
     "Inventory": ("📦  Inventory", "inventory"),
+    "Customers": ("🧾  Customers", "customers"),
 }
 
 with st.sidebar:
@@ -433,3 +434,31 @@ elif page == "Inventory":
         else:
             st.error(f"{len(low)} product{'s' if len(low) > 1 else ''} need{'' if len(low) > 1 else 's'} restocking")
             st.dataframe(low[["Product_Name", "Category", "Stock"]], width="stretch", hide_index=True)
+
+
+elif page == "Customers":
+    page_header("🧾 Customers", "Total spending and most recent purchase per customer")
+    cust = customers.sort_values("Total_Spent", ascending=False)
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Customers", len(cust), border=True)
+    c2.metric("Average spend", money(cust["Total_Spent"].mean()), border=True)
+    c3.metric(f"Top customer · #{int(cust.iloc[0]['Customer_ID'])}", money(cust.iloc[0]["Total_Spent"]), border=True)
+
+    left, right = st.columns([3, 2])
+    with left:
+        fig = px.bar(cust, x=cust["Customer_ID"].astype(str), y="Total_Spent", title="Total spending per customer",
+                     labels={"x": "Customer", "Total_Spent": "Total spent ($)"})
+        fig.update_traces(marker_color=COFFEE)
+        fig.add_hline(y=cust["Total_Spent"].mean(), line_dash="dot", annotation_text="average")
+        fig.update_xaxes(type="category")
+        st.plotly_chart(style(fig, height=400, legend=False), width="stretch")
+    with right:
+        st.subheader("Most recent purchases")
+        recent = customers.sort_values("Last_Purchase_Date", ascending=False)
+        st.dataframe(recent, width="stretch", hide_index=True, height=360,
+                     column_config={
+                         "Last_Purchase_Date": st.column_config.DateColumn("Last purchase", format="D MMM YYYY"),
+                         "Total_Spent": st.column_config.NumberColumn("Total spent", format="dollar"),
+                     })
+    csv_download(customers, "customers.csv")
